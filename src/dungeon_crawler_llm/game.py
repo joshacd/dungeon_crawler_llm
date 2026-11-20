@@ -1,0 +1,203 @@
+# game.py
+# dungeon_crawler_llm
+#
+# Created by Josha Chapman-Dodson on 11/19/26
+
+import random
+import textwrap
+
+from .combat import fight
+from .dialogue import Dialogue, Reply
+from .models import Character, GameState
+
+HELP = """Commands:
+  look (l)              describe the room
+  go <direction>        move (shortcuts: n, s, e, w)
+  take <item>           pick something up
+  inventory (i)         show HP and what you carry
+  talk <name>           speak with someone
+  attack <name>         start a fight
+  help                  show this list
+  quit                  leave the game"""
+
+SHORTCUTS = {
+	"n": "go north", "s": "go south", "e": "go east", "w": "go west",
+	"l": "look", "i": "inventory",
+}
+
+
+class Game:
+	def __init__(self, state: GameState, dialogue: Dialogue, rng: random.Random) -> None:
+		self.state = state
+		self.dialogue = dialogue
+		self.rng = rng
+
+	def run(self) -> None:
+		print("You descend into the dark. Type 'help' for commands.")
+		self.look()
+		while self.state.player.alive:
+			try:
+				line = input("\n> ").strip().lower()
+			except EOFError:  # Ctrl-D
+				break
+			line = SHORTCUTS.get(line, line)
+			verb, _, arg = line.partition(" ")
+
+			match verb:
+				case "look":
+					self.look()
+				case "go":
+					self.go(arg)
+				case "take":
+					self.take(arg)
+				case "inventory":
+					self.inventory()
+				case "talk":
+					self.talk(arg)
+				case "attack":
+					self.attack(arg)
+				case "help":
+					print(HELP)
+				case "quit":
+					break
+				case "":
+					pass
+				case _:
+					print("You can't do that. Type 'help'.")
+
+		if not self.state.player.alive:
+			print("\nYou have died. The dungeon keeps you.")
+		print("Farewell.")
+
+	# ---------- commands ----------
+
+	def look(self) -> None:
+		room = self.state.room
+		print(f"\n== {room.name} ==")
+		print(textwrap.fill(room.description, 80))
+		if room.items:
+			print("You see: " + ", ".join(room.items))
+		if npcs := self.state.npcs_here():
+			print("Here: " + ", ".join(npc.name for npc in npcs))
+		print("Exits: " + ", ".join(room.exits))
+
+	def go(self, direction: str) -> None:
+		room = self.state.room
+		if direction not in room.exits:
+			print("You can't go that way.")
+			return
+
+		key = room.locked.get(direction)
+		if key:
+			if key not in self.state.player.inventory:
+				print("It's locked.")
+				return
+			print(f"You unlock it with the {key}.")
+			del room.locked[direction]
+
+		self.state.previous = self.state.location
+		self.state.location = room.exits[direction]
+		self.look()
+		for npc in self.state.npcs_here():
+			if npc.hostile:
+				self.start_fight(npc)
+				break
+
+	def take(self, item: str) -> None:
+		room = self.state.room
+		if item not in room.items:
+			print("You don't see that here.")
+			return
+		room.items.remove(item)
+		self.state.player.inventory.append(item)
+		print(f"You take the {item}.")
+
+	def inventory(self) -> None:
+		player = self.state.player
+		print(f"HP {player.hp}. Carrying: {', '.join(player.inventory) or 'nothing'}.")
+
+	def talk(self, name: str) -> None:
+		npc = self.find(name)
+		if npc is None:
+			print("No one by that name here.")
+			return
+		if npc.hostile:
+			print(f"{npc.name} is in no mood to talk.")
+			return
+
+		said: str | None = None
+		while True:
+			reply = self.dialogue.respond(npc, self.state, said)
+			if reply.text:
+				print(f'\n{npc.name}: "{reply.text}"')
+			elif said is None:
+				print(f"{npc.name} has nothing to say.")
+			self.apply(reply.effects, npc)
+			if reply.done or npc.hostile:
+				break
+			said = self.ask(reply)
+			if said is None:
+				break
+
+		if npc.hostile:
+			self.start_fight(npc)
+
+	def attack(self, name: str) -> None:
+		npc = self.find(name)
+		if npc is None:
+			print("No one by that name here.")
+			return
+		self.start_fight(npc)
+
+	# ---------- helpers ----------
+
+	def find(self, name: str) -> Character | None:
+		here = self.state.npcs_here()
+		if not name and len(here) == 1:
+			return here[0]
+		for npc in here:
+			if name and name in npc.name.lower():
+				return npc
+		return None
+
+	def ask(self, reply: Reply) -> str | None:
+		"""Get the player's response. Returns None if they leave the conversation."""
+		if not reply.choices:  # free-text mode (reserved for a future LLM-backed Dialogue)
+			text = input("You: ").strip()
+			return None if text.lower() in {"", "bye"} else text
+
+		for number, (label, _) in enumerate(reply.choices, 1):
+			print(f"  {number}. {label}")
+		while True:
+			pick = input("Choose a number (q to leave): ").strip().lower()
+			if pick == "q":
+				return None
+			if pick.isdigit() and 1 <= int(pick) <= len(reply.choices):
+				return reply.choices[int(pick) - 1][1]
+			print(f"Enter 1-{len(reply.choices)}.")
+
+	def apply(self, effects: list[str], npc: Character) -> None:
+		"""The only place dialogue is allowed to change the game."""
+		player = self.state.player
+		for effect in effects:
+			kind, _, arg = effect.partition(":")
+			match kind:
+				case "give" if arg and arg not in player.inventory:
+					player.inventory.append(arg)
+					print(f"  (You received the {arg}.)")
+				case "flag" if arg:
+					player.flags.add(arg)
+				case "fight":
+					npc.hostile = True
+
+	def start_fight(self, npc: Character) -> None:
+		npc.hostile = True
+		print(f"\n-- {npc.name} attacks! --")
+		if fight(self.state.player, npc, self.rng):
+			drops = [item for item in npc.drops if item not in self.state.player.inventory]
+			self.state.room.items.extend(drops)
+			if drops:
+				print("Something clatters to the floor.")
+		elif self.state.player.alive and self.state.previous:
+			self.state.location = self.state.previous
+			self.look()

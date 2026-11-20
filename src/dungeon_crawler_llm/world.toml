@@ -1,0 +1,64 @@
+start = "gate"
+
+# ---------- Rooms ----------
+
+[rooms.gate]
+name = "Collapsed Gate"
+description = "Rubble chokes the stair you came down. A passage leads east; a heavy iron door stands to the north."
+exits = { east = "alcove", north = "crypt" }
+locked = { north = "rusty key" }
+items = ["torch"]
+
+[rooms.alcove]
+name = "Hermit's Alcove"
+description = "Candle stubs, a bedroll, and the smell of boiled roots. Someone lives here."
+exits = { west = "gate" }
+npcs = ["hermit"]
+
+[rooms.crypt]
+name = "Crypt"
+description = "Stone coffins line the walls. One lid has been pushed aside from within."
+exits = { south = "gate" }
+items = ["silver chalice"]
+npcs = ["warden"]
+
+# ---------- NPCs ----------
+
+[npcs.hermit]
+name = "Old Wenna"
+hp = 12
+attack = 2
+drops = ["rusty key"]
+persona = "A wary, dry-humored hermit who has lived in the dungeon for decades. Guards the key to the crypt and gives it only to polite visitors."
+barks = { encounter = "You'll regret that, pup.", hurt = "Ach! Have you no manners?", defeat = "Should've... stayed in bed..." }
+
+[npcs.hermit.dialogue.start]
+text = "Eh? Another one tumbling down the stairs. What do you want?"
+choices = [
+	{ text = "Who are you?", next = "who" },
+	{ text = "I need to get through the north door.", next = "door", unless = "got_key" },
+	{ text = "Hand over whatever you've got, old woman.", next = "rude" },
+	{ text = "Nothing. Goodbye.", next = "END" },
+]
+
+[npcs.hermit.dialogue.who]
+text = "Wenna. I keep the candles lit and the dead quiet. Mostly."
+choices = [{ text = "Back to my question.", next = "start" }]
+
+[npcs.hermit.dialogue.door]
+text = "The Warden's door. You asked nicely, so... here. Don't make me regret it."
+effects = ["give:rusty key", "flag:got_key"]
+choices = [{ text = "Thank you.", next = "END" }]
+
+[npcs.hermit.dialogue.rude]
+text = "Oh, is that how it is?"
+effects = ["fight"]
+end = true
+
+[npcs.warden]
+name = "Crypt Warden"
+hp = 18
+attack = 4
+hostile = true
+persona = "An ancient skeletal guard bound by oath to the crypt. Speaks in clipped, archaic phrases."
+barks = { encounter = "Who disturbs the Warden's vigil?", hurt = "Bones mend. You will not.", defeat = "At last... rest." }
