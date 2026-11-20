@@ -1,4 +1,4 @@
-# dungeon_crawler_llm (CS 212 - Lab 6)
+# dungeon_crawler_llm (CS 212 - Lab 7)
 
 A tiny CLI dungeon crawler with scripted NPC dialogue. The dialogue system sits behind a `Dialogue` protocol so an LLM-backed version can be swapped in later.
 
