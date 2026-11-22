@@ -22,10 +22,12 @@ HELP = """Commands:
   quit                  leave the game"""
 
 SHORTCUTS = {
-	"n": "go north", "s": "go south", "e": "go east", "w": "go west",
-	"u": "go up", "d": "go down",
-	"l": "look", "i": "inventory",
-}
+	  "n": "go north", "s": "go south", "e": "go east", "w": "go west",
+	  "u": "go up", "d": "go down",
+	  "north": "go north", "south": "go south", "east": "go east", "west": "go west",
+	  "up": "go up", "down": "go down",
+	  "l": "look", "i": "inventory",
+  }
 
 
 class Game:
@@ -152,6 +154,8 @@ class Game:
 
 		if npc.hostile:
 			self.start_fight(npc)
+		else:
+			self.look()
 
 	def attack(self, name: str) -> None:
 		npc = self.find(name)
@@ -223,6 +227,7 @@ class Game:
 			self.state.room.items.extend(drops)
 			if drops:
 				print("Something clatters to the floor.")
+			self.look()
 		elif self.state.player.alive and self.state.previous:
 			self.state.location = self.state.previous
 			self.look()
