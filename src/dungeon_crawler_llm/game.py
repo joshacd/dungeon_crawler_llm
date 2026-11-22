@@ -8,11 +8,12 @@ import textwrap
 
 from .combat import fight
 from .dialogue import Dialogue, Reply
-from .models import Character, GameState
+from .models import OPPOSITE, Character, GameState
+from .rooms import DeadEnds, RoomGenerator
 
 HELP = """Commands:
   look (l)              describe the room
-  go <direction>        move (shortcuts: n, s, e, w)
+  go <direction>        move (shortcuts: n, s, e, w, u, d)
   take <item>           pick something up
   inventory (i)         show HP and what you carry
   talk <name>           speak with someone
@@ -22,6 +23,7 @@ HELP = """Commands:
 
 SHORTCUTS = {
 	"n": "go north", "s": "go south", "e": "go east", "w": "go west",
+	"u": "go up", "d": "go down",
 	"l": "look", "i": "inventory",
 }
 
