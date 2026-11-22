@@ -9,6 +9,12 @@ from pathlib import Path
 
 WORLD_FILE = Path(__file__).parent / "world.toml"
 
+OPPOSITE = {
+	"north": "south", "south": "north",
+	"east": "west", "west": "east",
+	"up": "down", "down": "up",
+}
+
 
 @dataclass
 class Room:
@@ -18,6 +24,7 @@ class Room:
 	locked: dict[str, str] = field(default_factory=dict)  # direction -> item needed
 	items: list[str] = field(default_factory=list)
 	npcs: list[str] = field(default_factory=list)         # npc ids
+	unexplored: list[str] = field(default_factory=list)   # directions not generated yet
 
 
 @dataclass
@@ -81,6 +88,11 @@ def check_world(rooms: dict[str, Room], npcs: dict[str, Character]) -> None:
 		for direction, target in room.exits.items():
 			if target not in rooms:
 				problems.append(f"room '{room_id}': exit '{direction}' leads to unknown room '{target}'")
+		for direction in room.unexplored:
+			if direction not in OPPOSITE:
+				problems.append(f"room '{room_id}': unexplored '{direction}' is not a direction")
+			if direction in room.exits:
+				problems.append(f"room '{room_id}': '{direction}' is both an exit and unexplored")
 		for npc_id in room.npcs:
 			if npc_id not in npcs:
 				problems.append(f"room '{room_id}': unknown npc '{npc_id}'")
