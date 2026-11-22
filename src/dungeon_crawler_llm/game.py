@@ -92,8 +92,8 @@ class Game:
 
 	def go(self, direction: str) -> None:
 		room = self.state.room
-		if direction in room.unexlored:
-			self.expore(direction)
+		if direction in room.unexplored:
+			self.explore(direction)
 		if direction not in room.exits:
 			print("You can't go that way.")
 			return
@@ -201,7 +201,7 @@ class Game:
 				case "fight":
 					npc.hostile = True
 
-	def explore(self, direction: self) -> None:
+	def explore(self, direction: str) -> None:
 		"""Build the room behind an unexplored exit and link it both ways."""
 		print("You feel your way forward into the dark...")
 		here = self.state.location

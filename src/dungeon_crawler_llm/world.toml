@@ -19,6 +19,7 @@ npcs = ["hermit"]
 name = "Crypt"
 description = "Stone coffins line the walls. One lid has been pushed aside from within."
 exits = { south = "gate" }
+unexplored = ["east", "down"]
 items = ["silver chalice"]
 npcs = ["warden"]
 
