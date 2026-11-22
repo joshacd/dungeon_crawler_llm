@@ -29,10 +29,17 @@ SHORTCUTS = {
 
 
 class Game:
-	def __init__(self, state: GameState, dialogue: Dialogue, rng: random.Random) -> None:
+	def __init__(
+		self, 
+		state: GameState, 
+		dialogue: Dialogue, 
+		rng: random.Random,
+		rooms: RoomGenerator | None = None,
+	) -> None:
 		self.state = state
 		self.dialogue = dialogue
 		self.rng = rng
+		self.rooms = rooms if rooms is not None else DeadEnds()
 
 	def run(self) -> None:
 		print("You descend into the dark. Type 'help' for commands.")
@@ -81,10 +88,12 @@ class Game:
 			print("You see: " + ", ".join(room.items))
 		if npcs := self.state.npcs_here():
 			print("Here: " + ", ".join(npc.name for npc in npcs))
-		print("Exits: " + ", ".join(room.exits))
+		print("Exits: " + ", ".join([*room.exits, *room.unexplored]))
 
 	def go(self, direction: str) -> None:
 		room = self.state.room
+		if direction in room.unexlored:
+			self.expore(direction)
 		if direction not in room.exits:
 			print("You can't go that way.")
 			return
@@ -192,6 +201,20 @@ class Game:
 				case "fight":
 					npc.hostile = True
 
+	def explore(self, direction: self) -> None:
+		"""Build the room behind an unexplored exit and link it both ways."""
+		print("You feel your way forward into the dark...")
+		here = self.state.location
+		room = self.state.room
+		new_room = self.rooms.generate(self.state, direction)
+		
+		new_id = f"gen{len(self.state.rooms)}"
+		new_room.exits[OPPOSITE[direction]] = here
+		new_room.unexplored = [d for d in new_room.unexplored if d not in new_room.exits]
+		room.exits[direction] = new_id
+		room.unexplored.remove(direction)
+		self.state.rooms[new_id] = new_room
+	
 	def start_fight(self, npc: Character) -> None:
 		npc.hostile = True
 		print(f"\n-- {npc.name} attacks! --")
