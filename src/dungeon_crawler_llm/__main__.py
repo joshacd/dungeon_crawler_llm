@@ -4,6 +4,7 @@
 # Created by Josha Chapman-Dodson on 11/19/26
 
 import argparse
+import os
 import random
 import textwrap
 from pathlib import Path
@@ -11,6 +12,7 @@ from pathlib import Path
 from .dialogue import Dialogue, ScriptedDialogue
 from .game import Game
 from .models import load_world
+from .rooms import DeadEnds, RoomGenerator
 
 TITLE_FILE = Path(__file__).parent / "title.txt"
 
@@ -21,16 +23,30 @@ def load_title(path: Path = TITLE_FILE) -> str:
 def main() -> None:
 	parser = argparse.ArgumentParser(prog="dungeon_crawler_llm", description="A tiny CLI dungeon crawler.")
 	parser.add_argument("--seed", type=int, help="fix the dice for repeatable runs")
+	parser.add_argument("--llm", action="store_true", help="use Claude for NPC dialogue and new rooms")
 	args = parser.parse_args()
 
-	# Any class with a matching respond() method can go here (see dialogue.Dialogue).
+	# Any class with a matching respond() method can go here (see dialogue.Dialogue),
+	# and any class with a matching generate() method can build rooms (see rooms.RoomGenerator).
 	dialogue: Dialogue = ScriptedDialogue()
+	rooms: RoomGenerator = DeadEnds()
+
+	if args.llm:
+		if not os.environ.get("ANTHROPIC_API_KEY"):
+			parser.error("--llm needs ANTHROPIC_API_KEY. Run with: uv run --extra llm --env-file .env ...")
+		try:
+			from .llm import ClaudeDialogue, ClaudeRooms, make_client
+		except ImportError:
+			parser.error("--llm needs the anthropic library. Run with: uv run --extra llm ...")
+		client = make_client()
+		dialogue = ClaudeDialogue(client, fallback=dialogue)
+		rooms = ClaudeRooms(client, fallback=rooms)
 
 	print(load_title())
 	print()
-	
+
 	try:
-		Game(load_world(), dialogue, random.Random(args.seed)).run()
+		Game(load_world(), dialogue, random.Random(args.seed), rooms).run()
 	except KeyboardInterrupt:  # Ctrl-C
 		print("\nFarewell.")
 
