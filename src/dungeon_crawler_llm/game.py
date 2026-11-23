@@ -103,6 +103,7 @@ class Game:
 		if npcs := self.state.npcs_here():
 			print("Here: " + ", ".join(npc.name for npc in npcs))
 		print("Exits: " + ", ".join([*room.exits, *room.unexplored]))
+		self.rooms.prefetch(self.state)
 
 	def go(self, direction: str) -> None:
 		room = self.state.room

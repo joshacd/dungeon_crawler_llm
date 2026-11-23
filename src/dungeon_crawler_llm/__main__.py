@@ -12,7 +12,7 @@ from pathlib import Path
 from .dialogue import Dialogue, ScriptedDialogue
 from .game import Game
 from .models import load_world
-from .rooms import DeadEnds, RoomGenerator
+from .rooms import DeadEnds, PrefetchRooms, RoomGenerator
 
 TITLE_FILE = Path(__file__).parent / "title.txt"
 
@@ -40,7 +40,7 @@ def main() -> None:
 			parser.error("--llm needs the anthropic library. Run with: uv run --extra llm ...")
 		client = make_client()
 		dialogue = ClaudeDialogue(client, fallback=dialogue)
-		rooms = ClaudeRooms(client, fallback=rooms)
+		rooms = PrefetchRooms(ClaudeRooms(client, fallback=rooms))
 
 	print(load_title())
 	print()
@@ -49,6 +49,9 @@ def main() -> None:
 		Game(load_world(), dialogue, random.Random(args.seed), rooms).run()
 	except KeyboardInterrupt:  # Ctrl-C
 		print("\nFarewell.")
+	finally:
+		if isinstance(rooms, PrefetchRooms):
+			rooms.close()
 
 
 if __name__ == "__main__":

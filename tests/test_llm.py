@@ -11,8 +11,8 @@ from unittest.mock import patch
 
 from dungeon_crawler_llm.dialogue import ScriptedDialogue
 from dungeon_crawler_llm.game import Game
-from dungeon_crawler_llm.models import load_world
-from dungeon_crawler_llm.rooms import DeadEnds
+from dungeon_crawler_llm.models import Room, load_world
+from dungeon_crawler_llm.rooms import DeadEnds, PrefetchRooms
 
 HAS_ANTHROPIC = importlib.util.find_spec("anthropic") is not None
 if HAS_ANTHROPIC:
@@ -52,6 +52,43 @@ class ExploreTests(unittest.TestCase):
 		self.assertEqual(state.location, new_id)
 		self.assertEqual(state.rooms[new_id].exits["west"], "crypt")
 		self.assertNotIn("east", state.rooms["crypt"].unexplored)
+
+
+class CountingRooms:
+	"""A generator that records every room it's asked for."""
+
+	def __init__(self) -> None:
+		self.calls: list[tuple[str, str]] = []
+
+	def generate(self, state, direction: str) -> Room:
+		self.calls.append((state.location, direction))
+		return Room(name=f"Room {direction}", description="A test room.")
+
+	def prefetch(self, state) -> None:
+		pass
+
+
+class PrefetchTests(unittest.TestCase):
+	"""Background room generation. No API needed."""
+
+	def test_look_prefetches_and_go_uses_it(self) -> None:
+		state = load_world()
+		state.location = "crypt"
+		state.npcs["warden"].hp = 0
+		inner = CountingRooms()
+		rooms = PrefetchRooms(inner)
+		game = Game(state, ScriptedDialogue(), random.Random(1), rooms)
+
+		with patch("builtins.print"):
+			game.look()                                   # starts east and down
+			for future in list(rooms.pending.values()):
+				future.result()                           # wait for the workers
+			game.go("east")
+		rooms.close()
+
+		self.assertEqual(sorted(inner.calls), [("crypt", "down"), ("crypt", "east")])  # no third call
+		self.assertEqual(state.room.name, "Room east")
+		self.assertIn(("crypt", "down"), rooms.pending)  # still waiting if you come back
 
 
 @unittest.skipUnless(HAS_ANTHROPIC, "needs the llm extra: uv run --extra llm ...")

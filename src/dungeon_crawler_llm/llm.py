@@ -4,6 +4,7 @@
 # Created by Josha Chapman-Dodson on 11/22/26
 
 import sys
+import threading
 from typing import Literal
 
 import anthropic
@@ -17,7 +18,7 @@ from .rooms import RoomGenerator
 MODEL = "claude-haiku-5-5"
 MAX_TOKENS = 2048        # includes Claude's thinking, not just the visible reply
 MAX_HISTORY = 20         # messages kept per NPC (an even number keeps user/assistant pairs)
-MAX_GENERATED = 8        # rooms Claude may create in one run
+MAX_GENERATED = 12       # rooms Claude may create in one run, including prefetched ones
 MAX_NEW_EXITS = 2        # onward exits per generated room
 ROOM_ITEMS = ["torch", "rope", "bone", "coin", "candle", "rag", "cracked bowl"]
 
@@ -174,29 +175,36 @@ Rules:
 
 
 class ClaudeRooms:
-	"""Generates rooms with Claude. Claude writes them; this class decides the map."""
+"""Generates rooms with Claude. Claude writes them; this class decides the map."""
 
-	def __init__(self, client: anthropic.Anthropic, fallback: RoomGenerator) -> None:
-		self.client = client
-		self.fallback = fallback
-		self.generated = 0
+def __init__(self, client: anthropic.Anthropic, fallback: RoomGenerator) -> None:
+	self.client = client
+	self.fallback = fallback
+	self.generated = 0
+	self.lock = threading.Lock()  # generate() may run on several threads at once
 
-	def generate(self, state: GameState, direction: str) -> Room:
-		back = OPPOSITE[direction]
-		onward = [] if self.generated >= MAX_GENERATED else [d for d in OPPOSITE if d != back]
-		items = [item for item in ROOM_ITEMS if item not in state.player.inventory]
+def prefetch(self, state: GameState) -> None:
+	pass  # PrefetchRooms does this
 
-		messages: list[MessageParam] = [{"role": "user", "content": f"Generate the room to the {direction}."}]
-		try:
-			draft = ask_claude(self.client, room_prompt(state, direction, items, onward), messages, RoomDraft)
-		except LLM_ERRORS as error:
-			warn(error)
-			return self.fallback.generate(state, direction)
+def generate(self, state: GameState, direction: str) -> Room:
+	back = OPPOSITE[direction]
+	with self.lock:
+		out_of_rooms = self.generated >= MAX_GENERATED
+	onward = [] if out_of_rooms else [d for d in OPPOSITE if d != back]
+	items = [item for item in ROOM_ITEMS if item not in state.player.inventory]
 
+	messages: list[MessageParam] = [{"role": "user", "content": f"Generate the room to the {direction}."}]
+	try:
+		draft = ask_claude(self.client, room_prompt(state, direction, items, onward), messages, RoomDraft)
+	except LLM_ERRORS as error:
+		warn(error)
+		return self.fallback.generate(state, direction)
+
+	with self.lock:
 		self.generated += 1
-		return Room(
-			name=draft.name.strip()[:40] or "Unnamed Chamber",
-			description=draft.description.strip()[:400],
-			items=[item for item in dict.fromkeys(draft.items) if item in items][:2],
-			unexplored=[d for d in dict.fromkeys(draft.exits) if d in onward][:MAX_NEW_EXITS],
-		)
+	return Room(
+		name=draft.name.strip()[:40] or "Unnamed Chamber",
+		description=draft.description.strip()[:400],
+		items=[item for item in dict.fromkeys(draft.items) if item in items][:2],
+		unexplored=[d for d in dict.fromkeys(draft.exits) if d in onward][:MAX_NEW_EXITS],
+	)
