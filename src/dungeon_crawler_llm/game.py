@@ -19,8 +19,11 @@ HELP = """Commands:
   talk <name>           speak with someone
   attack <name>         start a fight
   help                  show this list
-  quit                  leave the game"""
-
+  quit                  leave the game
+  
+During a conversation, start a line with / to use look, inventory, take, or help
+  (for example /i or /take torch)."""
+ 
 SHORTCUTS = {
 	  "n": "go north", "s": "go south", "e": "go east", "w": "go west",
 	  "u": "go up", "d": "go down",
@@ -29,6 +32,7 @@ SHORTCUTS = {
 	  "l": "look", "i": "inventory",
   }
 
+CHAT_COMMANDS = {"look", "inventory", "take", "help"}
 
 class Game:
 	def __init__(
@@ -48,37 +52,45 @@ class Game:
 		self.look()
 		while self.state.player.alive:
 			try:
-				line = input("\n> ").strip().lower()
+				line = input("\n> ")
 			except EOFError:  # Ctrl-D
 				break
-			line = SHORTCUTS.get(line, line)
-			verb, _, arg = line.partition(" ")
-
-			match verb:
-				case "look":
-					self.look()
-				case "go":
-					self.go(arg)
-				case "take":
-					self.take(arg)
-				case "inventory":
-					self.inventory()
-				case "talk":
-					self.talk(arg)
-				case "attack":
-					self.attack(arg)
-				case "help":
-					print(HELP)
-				case "quit":
-					break
-				case "":
-					pass
-				case _:
-					print("You can't do that. Type 'help'.")
-
+			verb, arg = self.parse(line)
+			if verb == "quit":
+				break
+			self.command(verb, arg)
+	
 		if not self.state.player.alive:
 			print("\nYou have died. The dungeon keeps you.")
 		print("Farewell.")
+	
+	def parse(self, line: str) -> tuple[str, str]:
+		"""Turn raw input into (verb, arg), expanding shortcuts."""
+		line = line.strip().lower()
+		line = SHORTCUTS.get(line, line)
+		verb, _, arg = line.partition(" ")
+		return verb, arg
+	
+	def command(self, verb: str, arg: str) -> None:
+		match verb:
+			case "look":
+				self.look()
+			case "go":
+				self.go(arg)
+			case "take":
+				self.take(arg)
+			case "inventory":
+				self.inventory()
+			case "talk":
+				self.talk(arg)
+			case "attack":
+				self.attack(arg)
+			case "help":
+				print(HELP)
+			case "":
+				pass
+			case _:
+				print("You can't do that. Type 'help'.")
 
 	# ---------- commands ----------
 
@@ -176,20 +188,40 @@ class Game:
 		return None
 
 	def ask(self, reply: Reply) -> str | None:
-		"""Get the player's response. Returns None if they leave the conversation."""
-		if not reply.choices:  # free-text mode (reserved for a future LLM-backed Dialogue)
-			text = input("You: ").strip()
-			return None if text.lower() in {"", "bye"} else text
-
-		for number, (label, _) in enumerate(reply.choices, 1):
-			print(f"  {number}. {label}")
+		"""Get the player's response. Returns None if they leave the conversation.
+		A line starting with / runs a command without leaving."""
+		if reply.choices:
+			self.show_choices(reply)
 		while True:
-			pick = input("Choose a number (q to leave): ").strip().lower()
+			text = input("Choose a number (q to leave): " if reply.choices else "You: ").strip()
+	
+			if text.startswith("/"):
+				self.chat_command(text[1:])
+				if reply.choices:
+					self.show_choices(reply)  # the command's output pushed them off screen
+				continue
+	
+			if not reply.choices:  # free text (Claude)
+				return None if text.lower() in {"", "bye"} else text
+	
+			pick = text.lower()
 			if pick == "q":
 				return None
 			if pick.isdigit() and 1 <= int(pick) <= len(reply.choices):
 				return reply.choices[int(pick) - 1][1]
 			print(f"Enter 1-{len(reply.choices)}.")
+	
+	def show_choices(self, reply: Reply) -> None:
+		for number, (label, _) in enumerate(reply.choices, 1):
+			print(f"  {number}. {label}")
+	
+	def chat_command(self, line: str) -> None:
+		"""Run a command typed mid-conversation, if it's one that's allowed."""
+		verb, arg = self.parse(line)
+		if verb in CHAT_COMMANDS:
+			self.command(verb, arg)
+		else:
+			print("You can't do that mid-conversation. Say 'bye' first.")
 
 	def apply(self, effects: list[str], npc: Character) -> None:
 		"""The only place dialogue is allowed to change the game."""
