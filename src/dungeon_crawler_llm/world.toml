@@ -27,8 +27,10 @@ npcs = ["warden"]
 
 [npcs.hermit]
 name = "Old Wenna"
+class = "mage"
 hp = 12
 attack = 2
+mp = 8
 drops = ["rusty key"]
 persona = "A wary, dry-humored hermit who has lived in the dungeon for decades. Guards the key to the crypt and gives it only to polite visitors."
 barks = { encounter = "You'll regret that, pup.", hurt = "Ach! Have you no manners?", defeat = "Should've... stayed in bed..." }
@@ -58,8 +60,137 @@ end = true
 
 [npcs.warden]
 name = "Crypt Warden"
+class = "warrior"
 hp = 18
-attack = 4
+attack = 2
+weapon = "rusted halberd"
+drops = ["rusted halberd"]
 hostile = true
 persona = "An ancient skeletal guard bound by oath to the crypt. Speaks in clipped, archaic phrases."
 barks = { encounter = "Who disturbs the Warden's vigil?", hurt = "Bones mend. You will not.", defeat = "At last... rest." }
+
+# ---------- Classes ----------
+# Used by the player (chosen at the start) and by any NPC with `class = "..."`.
+# Stats an NPC writes out itself override the class.
+
+[classes.warrior]
+name = "Warrior"
+description = "Heavy armor and a sword. Hard to kill, no magic."
+hp = 40
+attack = 5
+armor = 2
+weapon = "iron sword"
+
+[classes.rogue]
+name = "Rogue"
+description = "A poisoned dagger. Wears enemies down over time."
+hp = 30
+attack = 4
+armor = 1
+weapon = "venom dagger"
+
+[classes.mage]
+name = "Mage"
+description = "Fragile, but spells ignore armor."
+hp = 24
+attack = 2
+mp = 14
+weapon = "oak staff"
+spells = ["firebolt", "frost", "mend"]
+
+# ---------- Weapons ----------
+# The key is the item name, so a weapon can lie on the floor like any other item.
+
+[weapons."iron sword"]
+damage = 3
+
+[weapons."venom dagger"]
+damage = 2
+inflicts = "poison"
+chance = 0.4
+
+[weapons."oak staff"]
+damage = 1
+
+[weapons."rusted halberd"]
+damage = 4
+
+[weapons."bone club"]
+damage = 2
+inflicts = "stun"
+chance = 0.15
+
+# ---------- Spells ----------
+
+[spells.firebolt]
+name = "Firebolt"
+cost = 4
+damage = 6
+inflicts = "burn"
+chance = 0.5
+
+[spells.frost]
+name = "Frost Lance"
+cost = 3
+damage = 4
+inflicts = "stun"
+chance = 0.4
+
+[spells.mend]
+name = "Mend"
+cost = 4
+heal = 10
+cure = true
+
+# ---------- Status effects ----------
+
+[statuses.poison]
+name = "poisoned"
+turns = 4
+damage = 2
+
+[statuses.burn]
+name = "burning"
+turns = 2
+damage = 3
+
+[statuses.stun]
+name = "stunned"
+turns = 1
+stun = true
+
+# ---------- Monsters ----------
+# Random encounters. Each fight gets a fresh copy, so the templates never change.
+
+[monsters.rat]
+name = "Giant Rat"
+hp = 7
+attack = 2
+barks = { encounter = "*hiss*" }
+
+[monsters.spider]
+name = "Cave Spider"
+hp = 9
+attack = 3
+inflicts = "poison"
+chance = 0.35
+barks = { encounter = "*clicking, from every direction at once*" }
+
+[monsters.ghoul]
+name = "Ghoul"
+hp = 14
+attack = 3
+armor = 1
+inflicts = "stun"
+chance = 0.2
+drops = ["bone club"]
+barks = { encounter = "Fresh... meat...", defeat = "Hungry... still..." }
+
+[monsters.imp]
+name = "Ember Imp"
+class = "mage"
+hp = 10
+attack = 1
+mp = 8
+spells = ["firebolt"]
+barks = { encounter = "Ooh, kindling!" }
