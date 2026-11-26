@@ -43,6 +43,7 @@ class ExploreTests(unittest.TestCase):
 		state = load_world()
 		state.location = "crypt"
 		state.npcs["warden"].hp = 0  # skip the fight
+		state.catalog.monsters.clear()  # no random encounters
 		game = Game(state, ScriptedDialogue(), random.Random(1), DeadEnds())
 
 		with patch("builtins.print"):
@@ -75,6 +76,7 @@ class PrefetchTests(unittest.TestCase):
 		state = load_world()
 		state.location = "crypt"
 		state.npcs["warden"].hp = 0
+		state.catalog.monsters.clear()  # no random encounters
 		inner = CountingRooms()
 		rooms = PrefetchRooms(inner)
 		game = Game(state, ScriptedDialogue(), random.Random(1), rooms)

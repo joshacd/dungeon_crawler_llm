@@ -50,7 +50,7 @@ class CombatTests(unittest.TestCase):
 			state = load_world()
 			warden = state.npcs["warden"]
 			with patch("builtins.input", return_value="a"), patch("builtins.print"):
-				fight(state.player, warden, random.Random(1))
+				fight(state, warden, random.Random(1))
 			results.append((state.player.hp, warden.hp))
 		self.assertEqual(results[0], results[1])
 

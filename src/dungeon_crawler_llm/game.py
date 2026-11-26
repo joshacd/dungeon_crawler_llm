@@ -3,10 +3,11 @@
 #
 # Created by Josha Chapman-Dodson on 11/19/26
 
+import copy
 import random
 import textwrap
 
-from .combat import fight
+from .combat import fight, tick
 from .dialogue import Dialogue, Reply
 from .models import OPPOSITE, Character, GameState
 from .rooms import DeadEnds, RoomGenerator
@@ -15,30 +16,34 @@ HELP = """Commands:
   look (l)              describe the room
   go <direction>        move (shortcuts: n, s, e, w, u, d)
   take <item>           pick something up
-  inventory (i)         show HP and what you carry
+  equip <weapon>        wield a weapon you're carrying
+  inventory (i)         show your stats and what you carry
   talk <name>           speak with someone
   attack <name>         start a fight
   help                  show this list
   quit                  leave the game
-  
-During a conversation, start a line with / to use look, inventory, take, or help
-  (for example /i or /take torch)."""
- 
-SHORTCUTS = {
-	  "n": "go north", "s": "go south", "e": "go east", "w": "go west",
-	  "u": "go up", "d": "go down",
-	  "north": "go north", "south": "go south", "east": "go east", "west": "go west",
-	  "up": "go up", "down": "go down",
-	  "l": "look", "i": "inventory",
-  }
 
-CHAT_COMMANDS = {"look", "inventory", "take", "help"}
+During a conversation, start a line with / to use look, inventory, take, equip, or help
+  (for example /i or /take torch)."""
+
+SHORTCUTS = {
+	"n": "go north", "s": "go south", "e": "go east", "w": "go west",
+	"u": "go up", "d": "go down",
+	"north": "go north", "south": "go south", "east": "go east", "west": "go west",
+	"up": "go up", "down": "go down",
+	"l": "look", "i": "inventory",
+}
+
+CHAT_COMMANDS = {"look", "inventory", "take", "equip", "help"}
+
+ENCOUNTER_CHANCE = 0.35  # danger of a generated room
+
 
 class Game:
 	def __init__(
-		self, 
-		state: GameState, 
-		dialogue: Dialogue, 
+		self,
+		state: GameState,
+		dialogue: Dialogue,
 		rng: random.Random,
 		rooms: RoomGenerator | None = None,
 	) -> None:
@@ -59,18 +64,18 @@ class Game:
 			if verb == "quit":
 				break
 			self.command(verb, arg)
-	
+
 		if not self.state.player.alive:
 			print("\nYou have died. The dungeon keeps you.")
 		print("Farewell.")
-	
+
 	def parse(self, line: str) -> tuple[str, str]:
 		"""Turn raw input into (verb, arg), expanding shortcuts."""
 		line = line.strip().lower()
 		line = SHORTCUTS.get(line, line)
 		verb, _, arg = line.partition(" ")
 		return verb, arg
-	
+
 	def command(self, verb: str, arg: str) -> None:
 		match verb:
 			case "look":
@@ -79,6 +84,8 @@ class Game:
 				self.go(arg)
 			case "take":
 				self.take(arg)
+			case "equip":
+				self.equip(arg)
 			case "inventory":
 				self.inventory()
 			case "talk":
@@ -123,7 +130,11 @@ class Game:
 
 		self.state.previous = self.state.location
 		self.state.location = room.exits[direction]
+		tick(self.state.player, self.state)  # poison keeps working while you walk
+		if not self.state.player.alive:
+			return
 		self.look()
+		self.encounter()
 		for npc in self.state.npcs_here():
 			if npc.hostile:
 				self.start_fight(npc)
@@ -138,9 +149,34 @@ class Game:
 		self.state.player.inventory.append(item)
 		print(f"You take the {item}.")
 
+	def equip(self, name: str) -> None:
+		player = self.state.player
+		weapon = self.state.catalog.weapons.get(name)
+		if name not in player.inventory:
+			print("You aren't carrying that.")
+		elif weapon is None:
+			print("That isn't a weapon.")
+		else:
+			player.weapon = name
+			print(f"You ready the {name} (+{weapon.damage} damage).")
+
 	def inventory(self) -> None:
 		player = self.state.player
-		print(f"HP {player.hp}. Carrying: {', '.join(player.inventory) or 'nothing'}.")
+		catalog = self.state.catalog
+		stats = f"{player.cls}: HP {player.hp}/{player.max_hp}, armor {player.armor}"
+		if player.max_mp:
+			stats += f", MP {player.mp}/{player.max_mp}"
+		print(stats + ".")
+		if weapon := catalog.weapons.get(player.weapon):
+			print(f"Wielding: {weapon.name} (+{weapon.damage} damage).")
+		if player.spells:
+			spells = [catalog.spells[spell_id] for spell_id in player.spells]
+			print("Spells: " + ", ".join(f"{s.name} ({s.cost} MP)" for s in spells) + ".")
+		if player.statuses:
+			print("Status: " + ", ".join(
+				f"{catalog.statuses[status_id].name} ({turns} left)" for status_id, turns in player.statuses.items()
+			) + ".")
+		print(f"Carrying: {', '.join(player.inventory) or 'nothing'}.")
 
 	def talk(self, name: str) -> None:
 		npc = self.find(name)
@@ -195,27 +231,27 @@ class Game:
 			self.show_choices(reply)
 		while True:
 			text = input("Choose a number (q to leave): " if reply.choices else "You: ").strip()
-	
+
 			if text.startswith("/"):
 				self.chat_command(text[1:])
 				if reply.choices:
 					self.show_choices(reply)  # the command's output pushed them off screen
 				continue
-	
+
 			if not reply.choices:  # free text (Claude)
 				return None if text.lower() in {"", "bye"} else text
-	
+
 			pick = text.lower()
 			if pick == "q":
 				return None
 			if pick.isdigit() and 1 <= int(pick) <= len(reply.choices):
 				return reply.choices[int(pick) - 1][1]
 			print(f"Enter 1-{len(reply.choices)}.")
-	
+
 	def show_choices(self, reply: Reply) -> None:
 		for number, (label, _) in enumerate(reply.choices, 1):
 			print(f"  {number}. {label}")
-	
+
 	def chat_command(self, line: str) -> None:
 		"""Run a command typed mid-conversation, if it's one that's allowed."""
 		verb, arg = self.parse(line)
@@ -244,18 +280,33 @@ class Game:
 		here = self.state.location
 		room = self.state.room
 		new_room = self.rooms.generate(self.state, direction)
-		
+
 		new_id = f"gen{len(self.state.rooms)}"
 		new_room.exits[OPPOSITE[direction]] = here
 		new_room.unexplored = [d for d in new_room.unexplored if d not in new_room.exits]
 		room.exits[direction] = new_id
 		room.unexplored.remove(direction)
 		self.state.rooms[new_id] = new_room
-	
+		if not new_room.encounters:  # generated rooms are dangerous unless they say otherwise
+			new_room.encounters = list(self.state.catalog.monsters)
+			new_room.danger = ENCOUNTER_CHANCE
+
+	def encounter(self) -> None:
+		"""Maybe a wandering monster finds you. Rooms opt in with `danger` and `encounters`."""
+		room = self.state.room
+		if not room.encounters or self.rng.random() >= room.danger:
+			return
+		monster_id = self.rng.choice(room.encounters)
+		monster = copy.deepcopy(self.state.catalog.monsters[monster_id])
+		npc_id = f"{monster_id}#{len(self.state.npcs)}"  # unique, and can't clash with a bare TOML key
+		self.state.npcs[npc_id] = monster
+		room.npcs.append(npc_id)
+		print(f"\n{monster.name} emerges from the dark!")
+
 	def start_fight(self, npc: Character) -> None:
 		npc.hostile = True
 		print(f"\n-- {npc.name} attacks! --")
-		if fight(self.state.player, npc, self.rng):
+		if fight(self.state, npc, self.rng):
 			drops = [item for item in npc.drops if item not in self.state.player.inventory]
 			self.state.room.items.extend(drops)
 			if drops:
@@ -264,3 +315,19 @@ class Game:
 		elif self.state.player.alive and self.state.previous:
 			self.state.location = self.state.previous
 			self.look()
+
+
+def choose_class(state: GameState) -> str:
+	"""Ask which class to play. Returns a class id from world.toml."""
+	ids = list(state.catalog.classes)
+	print("Choose your class:")
+	for number, class_id in enumerate(ids, 1):
+		c = state.catalog.classes[class_id]
+		print(f"  {number}. {c.name:<8} HP {c.hp:>2}  armor {c.armor}  MP {c.mp:>2}   {c.description}")
+	while True:
+		pick = input("> ").strip().lower()
+		if pick.isdigit() and 1 <= int(pick) <= len(ids):
+			return ids[int(pick) - 1]
+		if pick in ids:
+			return pick
+		print(f"Enter 1-{len(ids)}.")

@@ -10,8 +10,8 @@ import textwrap
 from pathlib import Path
 
 from .dialogue import Dialogue, ScriptedDialogue
-from .game import Game
-from .models import load_world
+from .game import Game, choose_class
+from .models import load_world, make_player
 from .rooms import DeadEnds, PrefetchRooms, RoomGenerator
 
 TITLE_FILE = Path(__file__).parent / "title.txt"
@@ -21,8 +21,11 @@ def load_title(path: Path = TITLE_FILE) -> str:
 	return textwrap.dedent("\n".join(lines).strip("\n"))
 
 def main() -> None:
+	state = load_world()
+
 	parser = argparse.ArgumentParser(prog="dungeon_crawler_llm", description="A tiny CLI dungeon crawler.")
 	parser.add_argument("--seed", type=int, help="fix the dice for repeatable runs")
+	parser.add_argument("--class", dest="class_id", choices=list(state.catalog.classes), help="skip the class menu")
 	parser.add_argument("--llm", action="store_true", help="use Claude for NPC dialogue and new rooms")
 	args = parser.parse_args()
 
@@ -46,8 +49,11 @@ def main() -> None:
 	print()
 
 	try:
-		Game(load_world(), dialogue, random.Random(args.seed), rooms).run()
-	except KeyboardInterrupt:  # Ctrl-C
+		if state.catalog.classes:
+			class_id = args.class_id or choose_class(state)
+			state.player = make_player(state.catalog.classes[class_id])
+		Game(state, dialogue, random.Random(args.seed), rooms).run()
+	except (KeyboardInterrupt, EOFError):  # Ctrl-C, or Ctrl-D at any prompt
 		print("\nFarewell.")
 	finally:
 		if isinstance(rooms, PrefetchRooms):
