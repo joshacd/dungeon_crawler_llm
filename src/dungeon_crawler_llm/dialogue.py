@@ -2,6 +2,8 @@
 # dungeon_crawler_llm
 #
 # Created by Josha Chapman-Dodson on 11/19/26
+#
+# Developed with help from Claude Sonnet and Claude Opus (Anthropic).
 
 from dataclasses import dataclass, field
 from typing import Protocol

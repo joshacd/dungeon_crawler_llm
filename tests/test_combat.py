@@ -2,6 +2,8 @@
 # dungeon_crawler_llm
 #
 # Created by Josha Chapman-Dodson on 11/23/26
+#
+# Developed with help from Claude Sonnet and Claude Opus (Anthropic).
 
 import random
 import unittest
