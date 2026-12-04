@@ -1,6 +1,6 @@
-# dungeon_crawler_llm (CS 212 - Lab 7)
+# dungeon_crawler_llm (CS 212)
 
-A small command-line dungeon crawler in Python. The world is defined in a TOML file, NPCs follow a scripted dialogue tree, and combat uses dice you can seed for repeatable runs.
+A small command-line dungeon crawler in Python. Choose a class, explore a dungeon defined in a TOML file, talk to NPCs, and fight your way through random encounters with weapons, spells and status effects. Combat uses dice you can seed for repeatable runs.
 
 With `--llm`, Claude (Haiku) takes over two jobs:
 
@@ -36,12 +36,48 @@ chmod 600 .env          # only you can read it
 | Command | What it does |
 |---|---|
 | `uv run dungeon_crawler_llm` | Play the scripted version |
+| `uv run dungeon_crawler_llm --class rogue` | Skip the class menu (`warrior`, `rogue` or `mage`) |
 | `uv run dungeon_crawler_llm --seed 42` | Use the same dice rolls every run |
 | `uv run --extra llm --env-file .env dungeon_crawler_llm --llm` | Play with Claude dialogue and generated rooms |
-| `uv run --extra llm --env-file .env dungeon_crawler_llm --llm --seed 42` | Claude, with repeatable dice |
+| `uv run --extra llm --env-file .env dungeon_crawler_llm --llm --class mage --seed 42` | Claude, a fixed class and repeatable dice |
 | `uv run dungeon_crawler_llm --help` | Show the command-line options |
 
 `--extra llm` installs the `anthropic` package, and `--env-file .env` loads your key.
+
+## Classes
+
+You choose a class at the start, or pass `--class` to skip the menu.
+
+| Class | HP | Attack | Armor | MP | Weapon | Notes |
+|---|---|---|---|---|---|---|
+| Warrior | 40 | 5 | 2 | 0 | iron sword (+3) | Hard to kill, no magic |
+| Rogue | 30 | 4 | 1 | 0 | venom dagger (+2) | 40% chance to poison on each hit |
+| Mage | 24 | 2 | 0 | 14 | oak staff (+1) | Firebolt, Frost Lance and Mend; spells ignore armor |
+
+Classes, weapons, spells, status effects and monsters are all defined in `world.toml`, so they can be changed without touching the Python code.
+
+## Combat
+
+* **Attacks:** damage is your attack plus your weapon's bonus, plus or minus 2, minus the defender's armor. A hit always does at least 1 damage.
+* **Spells:** cost MP and ignore armor. MP comes back after you win a fight.
+
+  | Spell | Cost | Effect |
+  |---|---|---|
+  | Firebolt | 4 MP | 6 damage, 50% chance to burn |
+  | Frost Lance | 3 MP | 4 damage, 40% chance to stun |
+  | Mend | 4 MP | Heal 10 HP and cure all status effects |
+
+* **Status effects:** they tick at the start of each turn. Being hit with a status you already have resets its timer instead of stacking it.
+
+  | Status | Lasts | Effect |
+  |---|---|---|
+  | Poisoned | 4 turns | 2 damage per turn, and keeps ticking while you walk |
+  | Burning | 2 turns | 3 damage per turn |
+  | Stunned | 1 turn | Skip your next action |
+
+* **Random encounters:** generated rooms have a 35% chance of a wandering monster (Giant Rat, Cave Spider, Ghoul or Ember Imp). Some monsters inflict statuses, and some drop weapons.
+* **Healing:** HP doesn't come back between fights, so watch your health as you go deeper. Only the Mage can heal.
+* **Fleeing:** has a 50% chance to work. If it fails, the enemy gets its turn.
 
 ## Testing
 
@@ -56,21 +92,24 @@ The tests never call the API, so they're free and work without a key. If `anthro
 | Command | Shortcut | What it does |
 |---|---|---|
 | `look` | `l` | Describe the room |
-| `go <direction>` | `n`, `s`, `e`, `w`, `u`, `d` | Move |
+| `go <direction>` | `n`, `s`, `e`, `w`, `u`, `d` | Move (full words like `north` also work) |
 | `take <item>` | | Pick something up |
-| `inventory` | `i` | Show your HP and what you carry |
+| `equip <weapon>` | | Wield a weapon you're carrying |
+| `inventory` | `i` | Show your class, HP, armor, MP, weapon, spells, status effects and what you carry |
 | `talk <name>` | | Speak with someone |
 | `attack <name>` | | Start a fight |
 | `help` | | List the commands |
 | `quit` | | Leave the game |
 
-**In a fight:** type `a` to attack or `f` to flee.
+**In a fight:** type `a` to attack, `c` to cast a spell (if you know any), or `f` to flee. When casting, pick a spell by number, or press Return to go back.
 
 **In a conversation:**
 
 * Scripted NPCs: enter a number to choose a reply, or `q` to leave.
 * With `--llm`: type anything to talk. Press Return on an empty line, or type `bye`, to leave.
-* Start a line with `/` to run `look`, `inventory`, `take`, or `help` without leaving, for example `/i` or `/take torch`.
+* Start a line with `/` to run `look`, `inventory`, `take`, `equip` or `help` without leaving, for example `/i` or `/take torch`.
+
+Ctrl-C or Ctrl-D quits at any prompt.
 
 ## Cost
 
@@ -80,21 +119,22 @@ Each Claude call is one small Haiku request, so a typical play session costs a f
 
 ```
 src/dungeon_crawler_llm/
-    __main__.py     command-line entry point
-    game.py         game loop and commands
-    models.py       data classes and world loading
+    __main__.py     command-line entry point and class menu
+    game.py         game loop, commands and random encounters
+    models.py       data classes, the rules catalog and world loading
     dialogue.py     Dialogue protocol and scripted dialogue
     rooms.py        RoomGenerator protocol, dead ends, and prefetching
-    combat.py       dice and fights
+    combat.py       dice, weapons, spells, status effects and fights
     llm.py          Claude dialogue and room generation
-    world.toml      the starting world
+    world.toml      the starting world, classes, weapons, spells, statuses and monsters
     title.txt       title screen
 tests/
     test_dungeon_crawler_llm.py
+    test_combat.py
     test_llm.py
 ```
 
 ## More
 
-* `TUTORIAL.md`: a walkthrough of the scripted game
-* `LLM_TUTORIAL.md`: how the Claude features work
+* `TUTORIAL.md`: a walkthrough of the scripted game (written before classes and the combat system were added)
+* `LLM_TUTORIAL.md`: how the Claude features work (written before room prefetching was added)
